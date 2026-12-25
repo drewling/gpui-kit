@@ -4,7 +4,6 @@ use crate::actions::{SelectLeft, SelectRight};
 use crate::beyond_window::ExtendBeyondWindow as _;
 use crate::menu::menu_item::MenuItemElement;
 use crate::scroll::ScrollableElement;
-use crate::styled::concentric_radius;
 use crate::{ActiveTheme, ElementExt, Icon, IconName, Sizable as _, h_flex, v_flex};
 use crate::{Side, Size, kbd::Kbd};
 use gpui::{
@@ -14,13 +13,16 @@ use gpui::{
     StatefulInteractiveElement, Styled, WeakEntity, Window, anchored, canvas, deferred, div,
     prelude::FluentBuilder, px, rems,
 };
-use gpui::{ClickEvent, MouseDownEvent, OwnedMenuItem, Point, Subscription};
+use gpui::{ClickEvent, Half, MouseDownEvent, OwnedMenuItem, Point, Subscription};
 use gpui_base::{LayoutDirection, LogicalStyledExt as _, TestSupportExt as _};
 
 use std::collections::HashSet;
 use std::rc::Rc;
 
 const CONTEXT: &str = "PopupMenu";
+/// Rows are 28 px with a 2 px gap, and their radius is concentric with the surface.
+const MENU_ROW_RADIUS: f32 = crate::styled::MENU_RADIUS - 4.;
+const MENU_RADIUS: f32 = crate::styled::MENU_RADIUS;
 
 /// How many frames a newly opened scrollable menu waits for its items to be
 /// measured before it gives up scrolling to the checked item.
@@ -1402,9 +1404,12 @@ impl PopupMenu {
         let is_submenu = matches!(item, PopupMenuItem::Submenu { .. });
         let clickable = item.is_clickable();
 
-        let item_height = match self.size {
-            Size::Small => rems(1.25),
-            _ => rems(1.625),
+        let (item_height, radius) = match self.size {
+            Size::Small => (
+                gpui::AbsoluteLength::Rems(rems(1.25)),
+                options.radius.half(),
+            ),
+            _ => (gpui::AbsoluteLength::Pixels(px(28.)), options.radius),
         };
 
         let this = MenuItemElement::new(ix)
@@ -1412,7 +1417,7 @@ impl PopupMenu {
             .text_sm()
             .py_0()
             .px(INNER_PADDING)
-            .rounded(options.radius)
+            .rounded(radius)
             .items_center()
             .selected(selected)
             .on_hover(cx.listener(move |this, hovered, window, cx| {
@@ -1796,8 +1801,7 @@ impl Render for PopupMenu {
         let options = RenderOptions {
             has_left_icon,
             check_side: self.check_side,
-            // Rows sit the items list's `p_1` inside the popup's corners.
-            radius: concentric_radius(cx.theme().radius, rems(0.25).to_pixels(window.rem_size())),
+            radius: px(MENU_ROW_RADIUS),
         };
 
         v_flex()
@@ -1820,14 +1824,15 @@ impl Render for PopupMenu {
             .on_action(cx.listener(Self::dismiss))
             .on_mouse_down_out(cx.listener(Self::on_mouse_down_out))
             .popover_style(cx)
+            .rounded(px(MENU_RADIUS))
             .text_color(cx.theme().popover_foreground)
             .relative()
             .occlude()
             .child(
                 v_flex()
                     .id("items")
-                    .p_1()
-                    .gap_y_0p5()
+                    .p(px(4.))
+                    .gap_y(px(2.))
                     .min_w(rems(8.))
                     .when_some(self.min_width, |this, min_width| this.min_w(min_width))
                     .map(|this| match self.max_width {
