@@ -30,13 +30,17 @@ tree-sitter = ["dep:tree-sitter", "dep:tree-sitter-json"]
 # tree: no structural folding and no syntax-aware editing. When both are
 # enabled, `tree-sitter` is used.
 syntect = ["dep:syntect", "dep:two-face"]
-# Speech input: microphone capture and the system speech recognizer.
-speech = [
+# Speech input: microphone capture and the system speech recognizer. An app with its own
+# recognizer takes `speech-capture` alone and links no system Speech framework.
+speech = ["speech-capture", "speech-system"]
+speech-capture = [
     "dep:cpal",
+    "dep:objc2-av-foundation",
+]
+speech-system = [
     "dep:block2",
     "dep:objc2-speech",
     "dep:objc2-avf-audio",
-    "dep:objc2-av-foundation",
     "objc2-foundation/NSArray",
     "objc2-foundation/NSBundle",
     "objc2-foundation/NSDictionary",
