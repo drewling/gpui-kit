@@ -109,6 +109,10 @@ pub(crate) type TableActionsFn =
 
 pub(crate) type ImageSourceFn = dyn Fn(&gpui::SharedUri) -> gpui::ImageSource + Send + Sync;
 
+/// Draws an unlinked image, inline with any text around it; `None` keeps the default.
+pub(crate) type ImageElementFn =
+    dyn Fn(&gpui::SharedUri, &SharedString, &App) -> Option<AnyElement> + Send + Sync;
+
 pub(crate) type LinkFn = dyn Fn(&Link, &App) -> Option<Link> + Send + Sync;
 
 /// A link a [`TextView`] draws, as handed to [`TextView::link`].
@@ -311,6 +315,7 @@ pub struct TextView {
     link_hover: Option<Arc<LinkHoverFn>>,
     task_toggle_handler: Option<Arc<TaskToggleHandlerFn>>,
     image_source: Option<Arc<ImageSourceFn>>,
+    image_element: Option<Arc<ImageElementFn>>,
     reveal_handler: Option<Rc<RevealHandlerFn>>,
     markdown_extensions: Arc<MarkdownExtensions>,
     motion: Option<TextViewMotion>,
@@ -366,6 +371,7 @@ impl TextView {
             link_hover: None,
             task_toggle_handler: None,
             image_source: None,
+            image_element: None,
             reveal_handler: None,
             markdown_extensions: Arc::default(),
             motion: None,
@@ -398,6 +404,7 @@ impl TextView {
             link_hover: None,
             task_toggle_handler: None,
             image_source: None,
+            image_element: None,
             reveal_handler: None,
             markdown_extensions: Arc::default(),
             motion: None,
@@ -430,6 +437,7 @@ impl TextView {
             link_hover: None,
             task_toggle_handler: None,
             image_source: None,
+            image_element: None,
             reveal_handler: None,
             markdown_extensions: Arc::default(),
             motion: None,
@@ -447,6 +455,16 @@ impl TextView {
         F: Fn(&gpui::SharedUri) -> gpui::ImageSource + Send + Sync + 'static,
     {
         self.image_source = Some(Arc::new(resolver));
+        self
+    }
+
+    /// Draws an unlinked image, given its URL and alt text, as the returned element inline with any
+    /// text around it: a focusable thumbnail, say. `None` draws it the default way.
+    pub fn image_element<F>(mut self, render: F) -> Self
+    where
+        F: Fn(&gpui::SharedUri, &SharedString, &App) -> Option<AnyElement> + Send + Sync + 'static,
+    {
+        self.image_element = Some(Arc::new(render));
         self
     }
 
@@ -1024,6 +1042,7 @@ impl Element for TextView {
             state.link_hover = self.link_hover.clone();
             state.task_toggle_handler = self.task_toggle_handler.clone();
             state.image_source = self.image_source.clone();
+            state.image_element = self.image_element.clone();
             state.set_markdown_extensions(self.markdown_extensions.clone(), cx);
             if let Some(motion) = &self.motion {
                 state.set_motion(motion.clone());

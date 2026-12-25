@@ -474,6 +474,49 @@ enum BlockTextKind {
 }
 
 impl BlockNode {
+    /// Calls `visit` for each parsed image in this block and its children.
+    pub fn visit_images(&self, visit: &mut impl FnMut(&ImageNode)) {
+        match self {
+            Self::Root { children, .. }
+            | Self::Blockquote { children, .. }
+            | Self::Surface { children, .. }
+            | Self::List { children, .. }
+            | Self::ListItem { children, .. } => {
+                for child in children {
+                    child.visit_images(visit);
+                }
+            }
+            Self::Paragraph(paragraph)
+            | Self::Heading {
+                children: paragraph,
+                ..
+            } => {
+                for inline in paragraph.children() {
+                    if let Some(image) = inline.as_image() {
+                        visit(image);
+                    }
+                }
+            }
+            Self::Table(table) => {
+                for row in &table.children {
+                    for cell in &row.children {
+                        for inline in cell.children.children() {
+                            if let Some(image) = inline.as_image() {
+                                visit(image);
+                            }
+                        }
+                    }
+                }
+            }
+            Self::CodeBlock(_)
+            | Self::Custom { .. }
+            | Self::Break { .. }
+            | Self::HorizontalRule { .. }
+            | Self::Definition { .. }
+            | Self::Unknown => {}
+        }
+    }
+
     pub(super) fn is_list_item(&self) -> bool {
         matches!(self, Self::ListItem { .. })
     }
@@ -525,7 +568,8 @@ impl BlockNode {
         }
     }
 
-    pub(super) fn text(&self) -> String {
+    /// The visible plain text of this block, without Markdown syntax.
+    pub fn text(&self) -> String {
         self.text_by_kind(BlockTextKind::All)
     }
 
@@ -789,7 +833,7 @@ impl BlockNode {
     /// A block only learns its selection when it is painted, so this doubles as
     /// "this block was on screen while the selection was made". An empty
     /// selection is the caret left by the press that started the drag, which is
-    /// why it counts (see [`ParsedDocument::selected_text`]).
+    /// why it counts (see [`ParsedDocument::selected_text_between`]).
     pub(super) fn has_selection(&self) -> bool {
         match self {
             BlockNode::Root { children, .. }
@@ -3035,6 +3079,7 @@ pub(crate) struct NodeContext {
     pub(crate) code_block_highlighter: Option<Arc<CodeBlockHighlighterFn>>,
     pub(crate) table_actions: Option<Arc<TableActionsFn>>,
     pub(crate) image_source: Option<Arc<super::text_view::ImageSourceFn>>,
+    pub(crate) image_element: Option<Arc<super::text_view::ImageElementFn>>,
     pub(crate) link_click_handler: Option<Arc<LinkClickHandlerFn>>,
     /// Replaces each link before it is drawn; links are kept as written when
     /// `None`.
@@ -3431,9 +3476,36 @@ impl Paragraph {
                 });
                 consumed += child.text.len();
             } else if let Some(image) = &child.image {
+                let link = image.link.as_ref().and_then(|link| node_cx.link(link, cx));
+                // Hull: an unlinked image the app draws itself, such as a thumbnail, is an
+                // inline object; a linked one keeps its link.
+                if let Some(render) = node_cx.image_element.clone()
+                    && link.is_none()
+                {
+                    let url = image.url.clone();
+                    let alt = image.alt.clone().unwrap_or_default();
+                    if render(&url, &alt, cx).is_some() {
+                        let id = items.len();
+                        items.push(InlineFlowItem::Object {
+                            text: SharedString::default(),
+                            accessibility_label: alt.clone(),
+                            id,
+                            // The id keeps two copies of one image apart.
+                            renderer: Arc::new(move |_, _, cx| {
+                                render(&url, &alt, cx).map(|element| {
+                                    super::InlineElement::new(div().id(id).child(element))
+                                })
+                            }),
+                            selected: Arc::default(),
+                            style: HighlightStyle::default(),
+                            link: None,
+                        });
+                        continue;
+                    }
+                }
                 items.push(InlineFlowItem::Image {
                     source: node_cx.image_source(image),
-                    link: image.link.as_ref().and_then(|link| node_cx.link(link, cx)),
+                    link,
                     title: image.title(),
                     alt: image.alt.clone().unwrap_or_default(),
                     width: image.width,
@@ -5300,11 +5372,11 @@ mod tests {
         assert_eq!(block, same_content);
         for blocks in [None, Some(0..=0)] {
             assert_eq!(
-                document.selected_text(SelectionFormat::Plain, blocks.clone()),
+                document.selected_text_between(SelectionFormat::Plain, blocks.clone(), None),
                 "x\n"
             );
             assert_eq!(
-                document.selected_text(SelectionFormat::Source, blocks),
+                document.selected_text_between(SelectionFormat::Source, blocks, None),
                 source
             );
         }
@@ -5314,7 +5386,7 @@ mod tests {
         block.clear_selection();
         assert!(!document.blocks[0].has_selection());
         assert_eq!(
-            document.selected_text(SelectionFormat::Plain, Some(0..=0)),
+            document.selected_text_between(SelectionFormat::Plain, Some(0..=0), None),
             ""
         );
         assert_eq!(document.selected_source_range(), None);
@@ -5337,13 +5409,13 @@ mod tests {
         };
         assert!(
             document
-                .selected_text(SelectionFormat::Plain, Some(0..=1))
+                .selected_text_between(SelectionFormat::Plain, Some(0..=1), None)
                 .contains("formula")
         );
         state.set_selection(Some(BlockSelection::Empty));
         assert!(document.blocks[0].has_selection());
         for format in [SelectionFormat::Plain, SelectionFormat::Source] {
-            let text = document.selected_text(format, Some(0..=1));
+            let text = document.selected_text_between(format, Some(0..=1), None);
             assert!(text.contains("after"));
             assert!(!text.contains("formula"));
         }
@@ -6533,7 +6605,7 @@ mod tests {
             blocks: blocks.into(),
             ..Default::default()
         };
-        document.selected_text(SelectionFormat::SourceAcrossStyles, None)
+        document.selected_text_between(SelectionFormat::SourceAcrossStyles, None, None)
     }
 
     #[test]
@@ -7415,7 +7487,7 @@ mod tests {
         };
 
         assert_eq!(
-            document.selected_text(SelectionFormat::Source, None),
+            document.selected_text_between(SelectionFormat::Source, None, None),
             "start\n\n3. _one_\n4. two\n\n---\n\nend"
         );
     }
@@ -7447,7 +7519,7 @@ mod tests {
             .into(),
         };
         assert_eq!(
-            document.selected_text(SelectionFormat::Source, None),
+            document.selected_text_between(SelectionFormat::Source, None, None),
             "before\n\n![alt](https://example.com/i.png)\n\nafter"
         );
     }
@@ -7468,7 +7540,7 @@ mod tests {
             .into(),
         };
         assert_eq!(
-            document.selected_text(SelectionFormat::Source, None),
+            document.selected_text_between(SelectionFormat::Source, None, None),
             "before"
         );
     }
@@ -7566,7 +7638,7 @@ mod tests {
         };
 
         assert_eq!(
-            document.selected_text(SelectionFormat::Source, None),
+            document.selected_text_between(SelectionFormat::Source, None, None),
             "# Title\n\nA paragraph.\n\n```rust\nlet x = 1;\n```\n\n1. one\n2. two"
         );
     }
