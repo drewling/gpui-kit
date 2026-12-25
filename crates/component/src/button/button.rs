@@ -210,6 +210,8 @@ pub struct Button {
     /// The announced name, when the visible content is not it.
     accessibility_label: Option<SharedString>,
     children: Vec<AnyElement>,
+    /// Hull patch: drawn as a child of the root, outside `content`.
+    underlay: Option<AnyElement>,
     disabled: bool,
     pub(crate) selected: bool,
     /// Held by the popover, menu or dropdown this button triggers, for as long
@@ -268,6 +270,7 @@ impl Button {
             label: None,
             accessibility_label: None,
             children: Vec::new(),
+            underlay: None,
             disabled: false,
             selected: false,
             open: false,
@@ -389,6 +392,13 @@ impl Button {
     /// the group is held engaged, such as while a sibling's menu is open.
     pub(crate) fn hover_group_held(mut self, held: bool) -> Self {
         self.hover_group_held = held;
+        self
+    }
+
+    /// Hull patch: an element drawn beneath the content as a child of the root, so it spans
+    /// the whole button and does not count as content for sizing. Adds hover and pressed overlays.
+    pub fn underlay(mut self, underlay: impl IntoElement) -> Self {
+        self.underlay = Some(underlay.into_any_element());
         self
     }
 
@@ -722,6 +732,21 @@ impl RenderOnce for Button {
             ButtonRounded::None => Pixels::ZERO,
         };
 
+        let underlay_radius = base
+            .style()
+            .corner_radii
+            .top_left
+            .map(|radius| radius.to_pixels(window.rem_size()))
+            .unwrap_or(rounding);
+        // A fill the caller gave the button says something (Stop, a selected toggle), so it replaces
+        // the underlay.
+        let underlay = self.underlay.filter(|_| {
+            !matches!(
+                &instance_style.background,
+                Some(gpui::Fill::Color(fill)) if !fill.is_transparent()
+            )
+        });
+        let has_underlay = underlay.is_some();
         let root = base
             .cursor_default()
             .flex()
@@ -935,6 +960,39 @@ impl RenderOnce for Button {
         .track_focus(&focus_handle)
         .tab_index(self.tab_index)
         .tab_stop(self.tab_stop)
+        .when(has_underlay, |root| root.group("button-underlay"))
+        .when_some(underlay, |root, underlay| {
+            // A disabled button dims its fill with its label; a full-strength fill under the pale
+            // disabled label hides it.
+            root.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .when(disabled, |layer| layer.opacity(0.2))
+                    .child(underlay),
+            )
+        })
+        .when(has_underlay && (interactive || selected), |root| {
+            let hover = style.hovered(self.outline, cx).bg.opacity(0.2);
+            let active = style.active(self.outline, cx).bg.opacity(0.35);
+            let selected_bg = style.selected(self.outline, cx).bg;
+            root.child(
+                div()
+                    .id("underlay-feedback")
+                    .absolute()
+                    .inset_0()
+                    .rounded(underlay_radius)
+                    .map(|overlay| {
+                        // The underlay covers the button's own fill, so a selected one is redrawn.
+                        if selected {
+                            return overlay.bg(selected_bg);
+                        }
+                        overlay
+                            .group_hover("button-underlay", |overlay| overlay.bg(hover))
+                            .group_active("button-underlay", |overlay| overlay.bg(active))
+                    }),
+            )
+        })
         .child(content)
         // Fade the whole button while loading, so every variant is dimmed by
         // the same amount. Fading `bg`, `border` and `fg` one by one instead
