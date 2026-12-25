@@ -7,10 +7,12 @@ use gpui::{
 ///
 /// A fully collapsed reveal (progress 0) still measures its child, so it knows
 /// the height to open to, but does not prepaint or paint it: the hidden content
-/// leaves Tab order, hit testing and the accessibility tree.
+/// leaves Tab order, hit testing and the accessibility tree. A collapsed preview
+/// (see [`Self::collapsed_height`]) stays painted.
 pub struct MotionReveal {
     id: ElementId,
     progress: f32,
+    collapsed: Pixels,
     child: AnyElement,
 }
 
@@ -23,9 +25,16 @@ impl MotionReveal {
     pub fn new(id: impl Into<ElementId>, progress: f32, child: AnyElement) -> Self {
         Self {
             id: id.into(),
+            collapsed: px(0.),
             progress: progress.clamp(0.0, 1.0),
             child,
         }
+    }
+
+    /// Leave the start of the content visible when closed.
+    pub fn collapsed_height(mut self, height: Pixels) -> Self {
+        self.collapsed = height;
+        self
     }
 }
 
@@ -58,9 +67,12 @@ impl Element for MotionReveal {
         let mut style = Style::default();
         style.size.width = relative(1.0).into();
         match height {
-            None if self.progress > 0.0 => {}
-            None => style.size.height = px(0.0).into(),
-            Some(height) => style.size.height = (height * self.progress).into(),
+            None if self.progress > 0.0 && self.collapsed == px(0.) => {}
+            None => style.size.height = self.collapsed.into(),
+            Some(height) => {
+                let start = self.collapsed.min(height);
+                style.size.height = (start + (height - start) * self.progress).into();
+            }
         }
         (window.request_layout(style, None, cx), ())
     }
@@ -94,7 +106,7 @@ impl Element for MotionReveal {
         if changed {
             window.request_animation_frame();
         }
-        if self.progress == 0.0 {
+        if self.progress == 0.0 && self.collapsed == px(0.) {
             return;
         }
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
@@ -112,7 +124,7 @@ impl Element for MotionReveal {
         window: &mut Window,
         cx: &mut App,
     ) {
-        if self.progress == 0.0 {
+        if self.progress == 0.0 && self.collapsed == px(0.) {
             return;
         }
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
