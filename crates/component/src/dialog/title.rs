@@ -1,10 +1,13 @@
 use gpui::{
-    AnyElement, App, IntoElement, ParentElement, RenderOnce, StyleRefinement, Styled, Window,
-    relative,
+    AnyElement, App, IntoElement, ParentElement, Pixels, RenderOnce, StyleRefinement, Styled,
+    Window, px,
 };
 use gpui_base::DialogTitle as BaseDialogTitle;
 
 use crate::StyledExt as _;
+
+/// The title's line, which a dialog's close button is centred on.
+pub(crate) const TITLE_LINE_HEIGHT: Pixels = px(20.);
 
 /// Title element for a dialog header.
 #[derive(IntoElement)]
@@ -39,9 +42,9 @@ impl Styled for DialogTitle {
 impl RenderOnce for DialogTitle {
     fn render(self, _: &mut Window, _: &mut App) -> impl IntoElement {
         self.base
-            .text_base()
+            .text_size(px(16.))
             .font_semibold()
-            .line_height(relative(1.25))
+            .line_height(TITLE_LINE_HEIGHT)
             .refine_style(&self.style)
             .children(self.children)
     }

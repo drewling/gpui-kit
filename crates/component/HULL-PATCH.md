@@ -29,6 +29,13 @@ the entrance progress (1 at the start, 0 once settled) so Hull can blur the surf
 Upstream now paints the backdrop inside the fading dialog layer, so the old backdrop opacity hunk is gone.
 The patch is about 12 lines in `src/dialog/dialog.rs`. Drop it when upstream offers an equivalent.
 
+## Dialog title
+
+`DialogTitle` draws 16 px on a 20 px line instead of the rem, which Hull sets to 13 px, and sits 12 px
+above what follows. With a title, the close button is centred on that line, its glyph meets the
+content's end edge and the title wraps before it (`src/dialog/title.rs`, `src/dialog/dialog.rs`).
+Drop it when upstream lets the app set these.
+
 ## Input placeholder tone
 
 `src/input/input.rs` passes `muted_foreground.opacity(0.7)` as the editor style's `muted_foreground`, which the editor uses for placeholder text only, to match FigCraft's lighter placeholder. Drop it when the editor style gains a placeholder color.

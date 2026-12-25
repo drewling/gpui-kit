@@ -8,7 +8,7 @@ use gpui::{
     Action, Anchor, AnyElement, App, BoxShadow, ClickEvent, Edges, FocusHandle, Hsla,
     InteractiveElement, IntoElement, ParentElement, Pixels, RenderOnce, SharedString,
     StyleRefinement, Styled, Window, WindowControlArea, anchored, div, hsla, point,
-    prelude::FluentBuilder, px,
+    prelude::FluentBuilder, px, rems,
 };
 use gpui_base::{ElementExt as _, LogicalStyledExt as _, TextSelectionScopeId, motion::Transition};
 use rust_i18n::t;
@@ -31,9 +31,9 @@ impl gpui::Global for DialogCrossfade {}
 use crate::{
     ActiveTheme as _, IconName, Sizable as _, StyledExt, TITLE_BAR_HEIGHT, WindowExt as _,
     button::{Button, ButtonVariant, ButtonVariants as _},
-    dialog::{DialogContent, DialogDispatchAnchor, DialogTitle},
+    dialog::{DialogContent, DialogDispatchAnchor, DialogTitle, title::TITLE_LINE_HEIGHT},
     scroll::ScrollableElement as _,
-    styled::FOCUS_RING_WIDTH,
+    styled::{FOCUS_RING_WIDTH, ICON_SIZE},
     theme::MotionTokens,
     v_flex,
 };
@@ -806,6 +806,28 @@ impl RenderOnce for Dialog {
             .rposition(|dialog| !dialog.closing);
         let is_topmost = !closing && topmost == Some(layer_ix);
 
+        // With a title, the close button sits on the title's line and its glyph meets
+        // the content's end edge.
+        let has_title = self.title.is_some();
+        let close_size = rems(1.5).to_pixels(rem_size);
+        let (close_top, close_right) = if has_title {
+            (
+                paddings.top + (TITLE_LINE_HEIGHT - close_size) / 2.,
+                paddings.right - (close_size - px(ICON_SIZE)) / 2.,
+            )
+        } else {
+            (
+                (paddings.top - px(10.)).max(px(8.)),
+                (paddings.right - px(10.)).max(px(8.)),
+            )
+        };
+        // A long title wraps before the button.
+        let title_end = if self.props.close_button {
+            paddings.right + close_size
+        } else {
+            paddings.right
+        };
+
         anchored()
             .position(point(window_paddings.left, window_paddings.top))
             .snap_to_window()
@@ -929,7 +951,7 @@ impl RenderOnce for Dialog {
                                                 .overflow_hidden()
                                                 .py(FOCUS_RING_WIDTH)
                                                 .my(-FOCUS_RING_WIDTH)
-                                                .gap_y_2()
+                                                .gap_y(px(12.))
                                                 .when_some(self.header, |this, header| {
                                                     this.child(
                                                         div()
@@ -942,7 +964,7 @@ impl RenderOnce for Dialog {
                                                     this.child(
                                                         DialogTitle::new()
                                                             .pl(paddings.left)
-                                                            .pr(paddings.right)
+                                                            .pr(title_end)
                                                             .child(title),
                                                     )
                                                 })
@@ -985,13 +1007,10 @@ impl RenderOnce for Dialog {
                                         })
                                         .children(surface_overlay)
                                         .children(self.props.close_button.then(|| {
-                                            let top = (paddings.top - px(10.)).max(px(8.));
-                                            let right = (paddings.right - px(10.)).max(px(8.));
-
                                             gpui_base::DialogClose::new()
                                                 .absolute()
-                                                .top(top)
-                                                .inset_e(right, cx)
+                                                .top(close_top)
+                                                .inset_e(close_right, cx)
                                                 .trigger(|button| {
                                                     Button::new("close")
                                                         .with_base(button)
