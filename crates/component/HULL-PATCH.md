@@ -78,4 +78,3 @@ The `speech` feature is split into `speech-capture` (the microphone, through cpa
 ## Public managed tooltip
 
 `tooltip::ManagedTooltipExt` is public so Hull's sidebar rows can open their tooltip to the side (`managed_tooltip_at`), as buttons already can. Drop it when upstream exports it.
-A scrolled list fades the row cut by either edge (`scroll_fades`), so none ends in a hard slice.
