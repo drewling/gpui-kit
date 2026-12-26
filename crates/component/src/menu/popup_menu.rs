@@ -8,10 +8,10 @@ use crate::{ActiveTheme, ElementExt, Icon, IconName, Sizable as _, h_flex, v_fle
 use crate::{Side, Size, kbd::Kbd};
 use gpui::{
     Action, Anchor, AnyElement, App, AppContext, AvailableSpace, Bounds, Context, DismissEvent,
-    Edges, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
+    Edges, Entity, EventEmitter, FocusHandle, Focusable, Hsla, InteractiveElement, IntoElement,
     KeyBinding, ParentElement, Pixels, Rems, Render, Role, ScrollHandle, SharedString,
-    StatefulInteractiveElement, Styled, WeakEntity, Window, anchored, canvas, deferred, div,
-    prelude::FluentBuilder, px, rems,
+    StatefulInteractiveElement, Styled, WeakEntity, Window, anchored, canvas, deferred, div, fill,
+    linear_color_stop, linear_gradient, point, prelude::FluentBuilder, px, rems, size,
 };
 use gpui::{ClickEvent, Half, MouseDownEvent, OwnedMenuItem, Point, Subscription};
 use gpui_base::{LayoutDirection, LogicalStyledExt as _, TestSupportExt as _};
@@ -27,6 +27,11 @@ const MENU_RADIUS: f32 = crate::styled::MENU_RADIUS;
 /// How many frames a newly opened scrollable menu waits for its items to be
 /// measured before it gives up scrolling to the checked item.
 const SCROLL_TO_CHECKED_FRAMES: u8 = 4;
+
+/// Heights of the fades over a scrolled menu's edges. The top one is shorter,
+/// so the checked row a menu opens on stays clear.
+const TOP_FADE_HEIGHT: Pixels = px(8.);
+const BOTTOM_FADE_HEIGHT: Pixels = px(12.);
 
 /// Menus with more items than this scroll instead of growing past the window.
 ///
@@ -1830,37 +1835,46 @@ impl Render for PopupMenu {
             .occlude()
             .child(
                 v_flex()
-                    .id("items")
-                    .p(px(4.))
-                    .gap_y(px(2.))
-                    .min_w(rems(8.))
-                    .when_some(self.min_width, |this, min_width| this.min_w(min_width))
-                    .map(|this| match self.max_width {
-                        Some(max_width) => this.max_w(max_width),
-                        None => this.max_w(rems(31.25)),
-                    })
-                    .when(self.scrollable, |this| {
-                        this.max_h(max_height)
-                            .overflow_y_scroll()
-                            .track_scroll(&self.scroll_handle)
-                    })
-                    .children(
-                        self.menu_items
-                            .iter()
-                            .enumerate()
-                            // Ignore last separator
-                            .filter(|(ix, item)| !(*ix + 1 == items_count && item.is_separator()))
-                            .map(|(ix, item)| {
-                                let is_menu_item = item.is_menu_item();
-                                if is_menu_item {
-                                    position += 1;
-                                }
-                                self.render_item(ix, item, options, window, cx)
-                                    .when(is_menu_item, |this| {
-                                        this.position_in_set(position, set_size)
+                    .relative()
+                    .child(
+                        v_flex()
+                            .id("items")
+                            .p(px(4.))
+                            .gap_y(px(2.))
+                            .min_w(rems(8.))
+                            .when_some(self.min_width, |this, min_width| this.min_w(min_width))
+                            .map(|this| match self.max_width {
+                                Some(max_width) => this.max_w(max_width),
+                                None => this.max_w(rems(31.25)),
+                            })
+                            .when(self.scrollable, |this| {
+                                this.max_h(max_height)
+                                    .overflow_y_scroll()
+                                    .track_scroll(&self.scroll_handle)
+                            })
+                            .children(
+                                self.menu_items
+                                    .iter()
+                                    .enumerate()
+                                    // Ignore last separator
+                                    .filter(|(ix, item)| {
+                                        !(*ix + 1 == items_count && item.is_separator())
                                     })
-                            }),
-                    ),
+                                    .map(|(ix, item)| {
+                                        let is_menu_item = item.is_menu_item();
+                                        if is_menu_item {
+                                            position += 1;
+                                        }
+                                        self.render_item(ix, item, options, window, cx)
+                                            .when(is_menu_item, |this| {
+                                                this.position_in_set(position, set_size)
+                                            })
+                                    }),
+                            ),
+                    )
+                    .when(self.scrollable, |this| {
+                        this.child(scroll_fades(self.scroll_handle.clone(), cx.theme().popover))
+                    }),
             )
             // Measure on this element, not on the scrolling `items` container:
             // the probe is a full-size absolute child, which would count as
@@ -1878,6 +1892,36 @@ impl Render for PopupMenu {
                 this.vertical_scrollbar(&self.scroll_handle)
             })
     }
+}
+
+/// Fades the row cut by either edge of a scrolled list, so none ends in a
+/// hard slice. Painted after the list, so it reads this frame's scroll state.
+fn scroll_fades(handle: ScrollHandle, color: Hsla) -> impl IntoElement {
+    canvas(
+        |_, _, _| (),
+        move |bounds, _, window, _| {
+            let above = -handle.offset().y;
+            let below = handle.max_offset().y - above;
+            let clear = color.opacity(0.);
+            let mut fade = |top: Pixels, height: Pixels, from: Hsla, to: Hsla| {
+                window.paint_quad(fill(
+                    Bounds::new(point(bounds.left(), top), size(bounds.size.width, height)),
+                    linear_gradient(180., linear_color_stop(from, 0.), linear_color_stop(to, 1.)),
+                ));
+            };
+            if above > px(0.5) {
+                fade(bounds.top(), TOP_FADE_HEIGHT, color, clear);
+            }
+            if below > px(0.5) {
+                let top = bounds.bottom() - BOTTOM_FADE_HEIGHT;
+                fade(top, BOTTOM_FADE_HEIGHT, clear, color);
+            }
+        },
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
 
 /// The corner of its item a submenu is attached at and its own corner put
