@@ -9,7 +9,7 @@ use crate::{Side, Size, kbd::Kbd};
 use gpui::{
     Action, Anchor, AnyElement, App, AppContext, AvailableSpace, Bounds, Context, DismissEvent,
     Edges, Entity, EventEmitter, FocusHandle, Focusable, InteractiveElement, IntoElement,
-    KeyBinding, ParentElement, Pixels, Rems, Render, Role, ScrollHandle, SharedString,
+    KeyBinding, ParentElement, Pixels, Render, Role, ScrollHandle, SharedString,
     StatefulInteractiveElement, Styled, WeakEntity, Window, anchored, canvas, deferred, div,
     prelude::FluentBuilder, px, rems,
 };
@@ -409,6 +409,13 @@ pub struct PopupMenu {
     _subscriptions: Vec<Subscription>,
 }
 
+/// Draws the app's own surface behind a popup menu, such as glass. The app may
+/// set it; it gets an element id unique to the menu and the popover colour.
+#[derive(Clone, Copy)]
+pub struct PopupMenuSurface(pub fn(String, gpui::Hsla) -> gpui::AnyElement);
+
+impl gpui::Global for PopupMenuSurface {}
+
 impl PopupMenu {
     pub(crate) fn new(cx: &mut App) -> Self {
         Self::with_focus_handle(cx.focus_handle())
@@ -429,7 +436,7 @@ impl PopupMenu {
             min_width: None,
             max_width: None,
             max_height: None,
-            check_side: Side::Left,
+            check_side: Side::Right,
             checkable: HashSet::new(),
             bounds: Bounds::default(),
             scrollable: false,
@@ -557,7 +564,7 @@ impl PopupMenu {
         self
     }
 
-    /// Set the side to show check icon, default is `Side::Left`.
+    /// Set the side to show check icon, default is `Side::Right`.
     pub fn check_side(mut self, side: Side) -> Self {
         self.check_side = side;
         self
@@ -1083,7 +1090,15 @@ impl PopupMenu {
 
         // Only a trailing separator is not rendered, so an item's index is
         // also its index among the scroll container's children.
-        let checked_ix = self.menu_items.iter().position(|item| item.is_checked());
+        // A group's first row brings its heading along.
+        let checked_ix = self
+            .menu_items
+            .iter()
+            .position(|item| item.is_checked())
+            .map(|ix| match ix.checked_sub(1).map(|i| &self.menu_items[i]) {
+                Some(PopupMenuItem::Label(_)) => ix - 1,
+                _ => ix,
+            });
         let Some(ix) = checked_ix.filter(|ix| *ix > 0) else {
             self.scroll_to_checked_frames = 0;
             return;
@@ -1399,7 +1414,7 @@ impl PopupMenu {
 
         let selected = self.selected_index == Some(ix);
         const EDGE_PADDING: Pixels = px(4.);
-        const INNER_PADDING: Rems = rems(0.5);
+        const INNER_PADDING: Pixels = px(8.);
 
         let is_submenu = matches!(item, PopupMenuItem::Submenu { .. });
         let clickable = item.is_clickable();
@@ -1414,7 +1429,7 @@ impl PopupMenu {
 
         let this = MenuItemElement::new(ix)
             .relative()
-            .text_sm()
+            .text_size(cx.theme().font_size)
             .py_0()
             .px(INNER_PADDING)
             .rounded(radius)
@@ -1477,17 +1492,18 @@ impl PopupMenu {
                 .border_b_1()
                 .border_color(cx.theme().border)
                 .disabled(true),
-            PopupMenuItem::Label(label) => {
-                this.presentational().disabled(true).cursor_default().child(
-                    h_flex()
-                        .flex_row_dir(cx)
-                        .cursor_default()
-                        .items_center()
-                        .gap_x_1()
-                        .children(Self::render_icon(has_left_icon, false, None, window, cx))
-                        .child(div().flex_1().child(label.clone())),
-                )
-            }
+            // A group heading: small, at the rows' own inset rather than the
+            // icon column, with air above every group after the first.
+            PopupMenuItem::Label(label) => this
+                .presentational()
+                .disabled(true)
+                .cursor_default()
+                .flex_shrink_0()
+                .text_sm()
+                .text_color(cx.theme().muted_foreground)
+                .pt(px(if ix == 0 { 4. } else { 10. }))
+                .pb(px(2.))
+                .child(label.clone()),
             PopupMenuItem::ElementItem {
                 render,
                 icon,
@@ -1828,17 +1844,27 @@ impl Render for PopupMenu {
             .text_color(cx.theme().popover_foreground)
             .relative()
             .occlude()
+            // The inset sits outside the scroll container, so a scrolled row is
+            // cut inside it rather than against the panel's edge.
+            .p(px(4.))
+            .min_w(rems(8.))
+            .when_some(self.min_width, |this, min_width| this.min_w(min_width))
+            .map(|this| match self.max_width {
+                Some(max_width) => this.max_w(max_width),
+                None => this.max_w(rems(31.25)),
+            })
+            .when_some(
+                cx.try_global::<PopupMenuSurface>().copied(),
+                |this, surface| {
+                    let id = format!("popup-menu-surface-{}", view.entity_id());
+                    this.bg(gpui::transparent_black())
+                        .child((surface.0)(id, cx.theme().popover))
+                },
+            )
             .child(
                 v_flex()
                     .id("items")
-                    .p(px(4.))
                     .gap_y(px(2.))
-                    .min_w(rems(8.))
-                    .when_some(self.min_width, |this, min_width| this.min_w(min_width))
-                    .map(|this| match self.max_width {
-                        Some(max_width) => this.max_w(max_width),
-                        None => this.max_w(rems(31.25)),
-                    })
                     .when(self.scrollable, |this| {
                         this.max_h(max_height)
                             .overflow_y_scroll()

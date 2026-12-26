@@ -85,3 +85,11 @@ The `speech` feature is split into `speech-capture` (the microphone, through cpa
 ## Public managed tooltip
 
 `tooltip::ManagedTooltipExt` is public so Hull's sidebar rows can open their tooltip to the side (`managed_tooltip_at`), as buttons already can. Drop it when upstream exports it.
+
+## Popup menu look
+
+Popup menus read like Hull's composer menus (`src/menu/popup_menu.rs`): rows at the theme font size
+with an 8 px inset, the check mark on the end side, group labels as small headings spaced from the
+group above, and the 4 px inset outside the scroll container. `menu::PopupMenuSurface`, a global the
+app may set, draws the app's surface (glass) behind the items. Drop it when upstream lets the app
+style these.
