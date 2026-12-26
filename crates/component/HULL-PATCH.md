@@ -93,3 +93,5 @@ with an 8 px inset, the check mark on the end side, group labels as small headin
 group above, and the 4 px inset outside the scroll container. `menu::PopupMenuSurface`, a global the
 app may set, draws the app's surface (glass) behind the items. Drop it when upstream lets the app
 style these.
+
+A scrolled list fades the row cut by either edge (`scroll_fades`), so none ends in a hard slice.
