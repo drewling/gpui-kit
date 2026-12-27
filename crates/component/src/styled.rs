@@ -65,7 +65,7 @@ pub(crate) fn popover_ring(cx: &App) -> Hsla {
 ///
 /// The ring is taken as a colour rather than read from the theme here so that an
 /// animation can hold it across frames, where no `App` is in hand.
-pub(crate) fn popover_shadow(ring: Hsla, strength: f32) -> Vec<BoxShadow> {
+pub fn popover_shadow(ring: Hsla, strength: f32) -> Vec<BoxShadow> {
     let strength = strength.clamp(0., 1.);
     let ink = hsla(0., 0., 0., SURFACE_SHADOW_INK * strength);
     vec![

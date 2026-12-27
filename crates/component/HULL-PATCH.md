@@ -94,7 +94,8 @@ Popup menus read like Hull's composer menus (`src/menu/popup_menu.rs`): rows at 
 with an 8 px inset, the check mark on the end side, group labels as small headings spaced from the
 group above, and the 4 px inset outside the scroll container. `menu::PopupMenuSurface`, a global the
 app may set, draws the app's surface (glass) behind the items, and the menu then draws no popover ring
-of its own. Drop it when upstream lets the app
+of its own. `popover_shadow` is public so the app's
+own glass menus keep the same elevation without the ring. Drop it when upstream lets the app
 style these.
 
 A scrolled list fades the row cut by either edge (`scroll_fades`), so none ends in a hard slice.
