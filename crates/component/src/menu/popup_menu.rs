@@ -4,6 +4,7 @@ use crate::actions::{SelectLeft, SelectRight};
 use crate::beyond_window::ExtendBeyondWindow as _;
 use crate::menu::menu_item::MenuItemElement;
 use crate::scroll::ScrollableElement;
+use crate::styled::popover_shadow;
 use crate::{ActiveTheme, ElementExt, Icon, IconName, Sizable as _, h_flex, v_flex};
 use crate::{Side, Size, kbd::Kbd};
 use gpui::{
@@ -1862,7 +1863,9 @@ impl Render for PopupMenu {
                 cx.try_global::<PopupMenuSurface>().copied(),
                 |this, surface| {
                     let id = format!("popup-menu-surface-{}", view.entity_id());
+                    // The app's surface is the edge, so the popover ring is left out.
                     this.bg(gpui::transparent_black())
+                        .shadow(popover_shadow(gpui::transparent_black(), 1.))
                         .child((surface.0)(id, cx.theme().popover))
                 },
             )

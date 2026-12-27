@@ -18,6 +18,8 @@ so icon-only buttons lose their fixed square size.
   overlay (the top-left corner radius of the button's style, else its `rounded` setting) tints on
   group hover (hovered bg at 20% opacity) and group active (35%) while the button is interactive; a
   selected button's selected bg is drawn there instead, over the underlay.
+- A default or outline button with an underlay draws no border of its own: the underlay is its edge.
+  Disabled, it keeps its border, drawn as a child so the size does not change.
 
 Drop this patch when upstream offers an equivalent.
 
@@ -91,7 +93,8 @@ The `speech` feature is split into `speech-capture` (the microphone, through cpa
 Popup menus read like Hull's composer menus (`src/menu/popup_menu.rs`): rows at the theme font size
 with an 8 px inset, the check mark on the end side, group labels as small headings spaced from the
 group above, and the 4 px inset outside the scroll container. `menu::PopupMenuSurface`, a global the
-app may set, draws the app's surface (glass) behind the items. Drop it when upstream lets the app
+app may set, draws the app's surface (glass) behind the items, and the menu then draws no popover ring
+of its own. Drop it when upstream lets the app
 style these.
 
 A scrolled list fades the row cut by either edge (`scroll_fades`), so none ends in a hard slice.

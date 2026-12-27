@@ -747,6 +747,8 @@ impl RenderOnce for Button {
             )
         });
         let has_underlay = underlay.is_some();
+        // A bordered button's underlay is its edge; a disabled one keeps its own border.
+        let underlay_edge = has_underlay && (self.variant.is_default() || self.outline);
         let root = base
             .cursor_default()
             .flex()
@@ -850,7 +852,8 @@ impl RenderOnce for Button {
                     .text_color(hover_style.fg)
             })
             .line_height(relative(1.25))
-            .refine_style(&instance_style);
+            .refine_style(&instance_style)
+            .when(underlay_edge, |this| this.border_0());
 
         // The explicit name wins, then the visible label. An icon-only button
         // has neither, so its tooltip becomes the name, as it does for Toggle
@@ -961,6 +964,17 @@ impl RenderOnce for Button {
         .tab_index(self.tab_index)
         .tab_stop(self.tab_stop)
         .when(has_underlay, |root| root.group("button-underlay"))
+        // A child, so the box is the same size enabled and disabled.
+        .when(underlay_edge && disabled, |root| {
+            root.child(
+                div()
+                    .absolute()
+                    .inset_0()
+                    .rounded(underlay_radius)
+                    .border_1()
+                    .border_color(disabled_style.border),
+            )
+        })
         .when_some(underlay, |root, underlay| {
             // A disabled button dims its fill with its label; a full-strength fill under the pale
             // disabled label hides it.
